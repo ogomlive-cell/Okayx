@@ -1,0 +1,6 @@
+{
+  "name": "oxyz",
+  "description": "Hyper-sonic offline-first self-hosted decentralized P2P social mesh with end-to-end encryption and bandwidth-throttled auto-sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

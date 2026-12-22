@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">oxyz</string>
+    <string name="nav_feed">Feed</string>
+    <string name="nav_mesh">Mesh</string>
+    <string name="nav_queue">Sync</string>
+    <string name="nav_node">Node</string>
+    <string name="action_broadcast">Broadcast</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_scan_lan">Scan LAN</string>
+    <string name="action_add_peer">Add Peer</string>
+    <string name="action_sync_now">Sync Now</string>
+    <string name="action_start_server">Start Hotspot Node</string>
+    <string name="action_stop_server">Stop Hotspot Node</string>
+    <string name="label_e2ee">E2EE AES-256-GCM</string>
+    <string name="label_offline_ready">Offline-First Local Mesh</string>
+    <string name="cd_node_avatar">Node identity avatar</string>
+    <string name="cd_mesh_hero">Decentralized mesh network artwork</string>
+    <string name="cd_crypto_banner">End-to-end encrypted tunnel artwork</string>
+    <string name="cd_play_video">Play cached video</string>
+    <string name="cd_like_post">Upvote post</string>
+    <string name="cd_share_cid">Share post content hash</string>
+    <string name="cd_delete_post">Delete local post</string>
+    <string name="cd_copy_url">Copy hotspot URL</string>
+    <string name="cd_copy_key">Copy encryption key</string>
+    <string name="cd_refresh_peers">Scan local hotspot peers</string>
+    <string name="cd_pick_media">Attach photo or video</string>
+    <string name="cd_close_player">Close video player</string>
+    <string name="cd_relay_test">Test self-hosted relay endpoint</string>
+</resources>
