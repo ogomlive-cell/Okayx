@@ -7,13 +7,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,6 +33,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -34,6 +41,8 @@ import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SyncAlt
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.outlined.DynamicFeed
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Person
@@ -42,6 +51,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -73,18 +83,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.audio.SonicSoundEngine
 import com.example.data.PostEntity
 import com.example.ui.OxyzTab
 import com.example.ui.OxyzUiState
 import com.example.ui.OxyzViewModel
+import com.example.ui.components.AmbientMeshParticlesBackground
 import com.example.ui.components.ComposePostSheet
 import com.example.ui.components.LivePulseDot
 import com.example.ui.components.StatusPill
 import com.example.ui.components.VideoPlayerDialog
+import com.example.ui.components.parseHexColor
 import com.example.ui.screens.FeedScreen
 import com.example.ui.screens.MeshScreen
 import com.example.ui.screens.NodeScreen
+import com.example.ui.screens.ProfileSetupScreen
 import com.example.ui.screens.QueueScreen
+import com.example.ui.screens.WelcomeIntroScreen
 import com.example.ui.theme.DeepSlateSurface
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.HyperCyan
@@ -112,6 +127,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class OverlayMode { NONE, INTRO, FIRST_PROFILE_SETUP, EDIT_PROFILE }
+
 @Composable
 private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -122,8 +139,23 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
     var currentTab by remember { mutableStateOf(OxyzTab.FEED) }
     var showComposer by remember { mutableStateOf(false) }
     var playingVideo by remember { mutableStateOf<PostEntity?>(null) }
+    var overlayMode by remember { mutableStateOf(OverlayMode.NONE) }
+    var checkedFirstLaunch by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = currentTab != OxyzTab.FEED) {
+    LaunchedEffect(state.configLoaded) {
+        if (state.configLoaded && !checkedFirstLaunch) {
+            checkedFirstLaunch = true
+            if (!state.config.hasCompletedOnboarding) {
+                overlayMode = OverlayMode.INTRO
+            }
+        }
+    }
+
+    BackHandler(enabled = overlayMode == OverlayMode.EDIT_PROFILE) {
+        overlayMode = OverlayMode.NONE
+    }
+    BackHandler(enabled = overlayMode == OverlayMode.NONE && currentTab != OxyzTab.FEED) {
+        SonicSoundEngine.playTabWhoosh()
         currentTab = OxyzTab.FEED
     }
 
@@ -142,6 +174,38 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
         context.startActivity(Intent.createChooser(sendIntent, "Share via oxyz"))
     }
 
+    when (overlayMode) {
+        OverlayMode.INTRO -> {
+            WelcomeIntroScreen(
+                reduceAnimations = state.config.reduceAnimations,
+                onSkip = {
+                    vm.completeOnboarding()
+                    overlayMode = OverlayMode.NONE
+                },
+                onInitializeIdentity = {
+                    overlayMode = OverlayMode.FIRST_PROFILE_SETUP
+                },
+            )
+            return
+        }
+        OverlayMode.FIRST_PROFILE_SETUP, OverlayMode.EDIT_PROFILE -> {
+            val isFirst = overlayMode == OverlayMode.FIRST_PROFILE_SETUP
+            ProfileSetupScreen(
+                config = state.config,
+                isFirstTimeFlow = isFirst,
+                onDismiss = { overlayMode = OverlayMode.NONE },
+                onSaveProfile = { name, user, inst, bio, preset, path, glow ->
+                    vm.saveFullProfile(name, user, inst, bio, preset, path, glow)
+                    overlayMode = OverlayMode.NONE
+                },
+            )
+            return
+        }
+        OverlayMode.NONE -> Unit
+    }
+
+    val accent = parseHexColor(state.config.glowColorHex)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -151,6 +215,12 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                 )
             ),
     ) {
+        // Subtle Ambient Floating Network Particles reacting gently without hurting FPS
+        AmbientMeshParticlesBackground(
+            accentColor = accent,
+            reduceAnimations = state.config.reduceAnimations,
+        )
+
         val isWide = maxWidth >= 600.dp
 
         Scaffold(
@@ -161,12 +231,17 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                 OxyzTopBar(
                     state = state,
                     currentTab = currentTab,
+                    accent = accent,
+                    onToggleSound = { vm.toggleSoundFx(!state.config.soundFxEnabled) },
                 )
             },
             floatingActionButton = {
                 if (currentTab == OxyzTab.FEED || currentTab == OxyzTab.MESH) {
                     ExtendedFloatingActionButton(
-                        onClick = { showComposer = true },
+                        onClick = {
+                            SonicSoundEngine.playTabWhoosh()
+                            showComposer = true
+                        },
                         icon = {
                             Icon(
                                 Icons.Default.Add,
@@ -179,7 +254,7 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                                 style = MaterialTheme.typography.labelLarge,
                             )
                         },
-                        containerColor = HyperCyan,
+                        containerColor = accent,
                         contentColor = OnBrightAccent,
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
@@ -192,9 +267,15 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                 if (!isWide) {
                     OxyzBottomNav(
                         currentTab = currentTab,
+                        accent = accent,
                         queuedCount = state.queuedCount,
                         peerCount = state.onlinePeerCount,
-                        onSelectTab = { currentTab = it },
+                        onSelectTab = { next ->
+                            if (next != currentTab) {
+                                SonicSoundEngine.playTabWhoosh()
+                                currentTab = next
+                            }
+                        },
                     )
                 }
             },
@@ -207,9 +288,15 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                 if (isWide) {
                     OxyzNavRail(
                         currentTab = currentTab,
+                        accent = accent,
                         queuedCount = state.queuedCount,
                         peerCount = state.onlinePeerCount,
-                        onSelectTab = { currentTab = it },
+                        onSelectTab = { next ->
+                            if (next != currentTab) {
+                                SonicSoundEngine.playTabWhoosh()
+                                currentTab = next
+                            }
+                        },
                     )
                 }
 
@@ -219,10 +306,19 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
                         .fillMaxHeight(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Crossfade(
+                    AnimatedContent(
                         targetState = currentTab,
-                        animationSpec = tween(200),
-                        label = "tabFade",
+                        transitionSpec = {
+                            if (state.config.reduceAnimations) {
+                                fadeIn(tween(150)) togetherWith fadeOut(tween(150))
+                            } else {
+                                (scaleIn(spring(stiffness = Spring.StiffnessMediumLow), initialScale = 0.96f) + fadeIn(tween(180)))
+                                    .togetherWith(
+                                        scaleOut(tween(140), targetScale = 1.02f) + fadeOut(tween(130))
+                                    )
+                            }
+                        },
+                        label = "tabWarp",
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 720.dp),
@@ -267,7 +363,10 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
 
                             OxyzTab.NODE -> NodeScreen(
                                 state = state,
-                                onSaveIdentity = vm::updateIdentity,
+                                onEditProfile = { overlayMode = OverlayMode.EDIT_PROFILE },
+                                onReplayIntro = { overlayMode = OverlayMode.INTRO },
+                                onToggleSoundFx = vm::toggleSoundFx,
+                                onToggleReduceAnimations = vm::toggleReduceAnimations,
                                 onSaveRelayUrl = vm::saveRelayUrl,
                                 onTestRelay = vm::testRelay,
                                 onRotateKey = vm::rotateChannelKey,
@@ -308,18 +407,20 @@ private fun OxyzApp(vm: OxyzViewModel = viewModel()) {
 private fun OxyzTopBar(
     state: OxyzUiState,
     currentTab: OxyzTab,
+    accent: Color,
+    onToggleSound: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = "oxyz",
@@ -327,7 +428,7 @@ private fun OxyzTopBar(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = (-1.2).sp,
                 ),
-                color = HyperCyan,
+                color = accent,
             )
             LivePulseDot(
                 color = if (state.serverStatus.running) PulseMint else IonAmber,
@@ -341,24 +442,43 @@ private fun OxyzTopBar(
                 )
             }
         }
-        StatusPill(
-            text = when {
-                state.isQueueSyncing -> "%.0f KB/s".format(state.activeThroughputKbps)
-                state.connectivity.isOnline -> "MESH ONLINE"
-                else -> "OFFLINE CACHE"
-            },
-            accent = when {
-                state.isQueueSyncing -> HyperCyan
-                state.connectivity.isOnline -> PulseMint
-                else -> IonAmber
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(
+                onClick = onToggleSound,
+                modifier = Modifier
+                    .background(ElevatedCard.copy(alpha = 0.72f), CircleShape)
+                    .testTag("header_sound_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (state.config.soundFxEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                    contentDescription = if (state.config.soundFxEnabled) "Sound FX On" else "Sound FX Off",
+                    tint = if (state.config.soundFxEnabled) accent else TextMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            StatusPill(
+                text = when {
+                    state.isQueueSyncing -> "%.0f KB/s".format(state.activeThroughputKbps)
+                    state.connectivity.isOnline -> "ONLINE"
+                    else -> "OFFLINE"
+                },
+                accent = when {
+                    state.isQueueSyncing -> accent
+                    state.connectivity.isOnline -> PulseMint
+                    else -> IonAmber
+                },
+            )
+        }
     }
 }
 
 @Composable
 private fun OxyzBottomNav(
     currentTab: OxyzTab,
+    accent: Color,
     queuedCount: Int,
     peerCount: Int,
     onSelectTab: (OxyzTab) -> Unit,
@@ -406,9 +526,9 @@ private fun OxyzBottomNav(
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = HyperCyan,
-                    selectedTextColor = HyperCyan,
-                    indicatorColor = HyperCyan.copy(alpha = 0.14f),
+                    selectedIconColor = accent,
+                    selectedTextColor = accent,
+                    indicatorColor = accent.copy(alpha = 0.14f),
                     unselectedIconColor = TextMuted,
                     unselectedTextColor = TextMuted,
                 ),
@@ -421,6 +541,7 @@ private fun OxyzBottomNav(
 @Composable
 private fun OxyzNavRail(
     currentTab: OxyzTab,
+    accent: Color,
     queuedCount: Int,
     peerCount: Int,
     onSelectTab: (OxyzTab) -> Unit,
@@ -464,9 +585,9 @@ private fun OxyzNavRail(
                 },
                 label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
                 colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = HyperCyan,
-                    selectedTextColor = HyperCyan,
-                    indicatorColor = HyperCyan.copy(alpha = 0.14f),
+                    selectedIconColor = accent,
+                    selectedTextColor = accent,
+                    indicatorColor = accent.copy(alpha = 0.14f),
                     unselectedIconColor = TextMuted,
                     unselectedTextColor = TextMuted,
                 ),

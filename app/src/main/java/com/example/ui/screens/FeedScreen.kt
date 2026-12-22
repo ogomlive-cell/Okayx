@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,7 +38,6 @@ import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -44,11 +48,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
@@ -60,15 +69,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.audio.SonicSoundEngine
 import com.example.data.MediaKind
+import com.example.data.NodeConfig
 import com.example.data.PostEntity
 import com.example.data.SyncStatus
 import com.example.mesh.NetworkUtils
 import com.example.ui.FeedFilter
 import com.example.ui.OxyzUiState
-import com.example.ui.components.LivePulseDot
+import com.example.ui.components.CyberAvatar
+import com.example.ui.components.KineticLikeBurst
+import com.example.ui.components.ScanlineGlowCard
 import com.example.ui.components.SonicCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.parseHexColor
 import com.example.ui.theme.DeepSlateSurface
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.GlassHighlight
@@ -81,6 +95,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UltravioletRelay
 import com.example.ui.theme.VoidObsidian
+import kotlinx.coroutines.delay
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -99,6 +114,7 @@ fun FeedScreen(
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val glowAccent = parseHexColor(state.config.glowColorHex)
 
     LazyColumn(
         modifier = modifier
@@ -152,7 +168,7 @@ fun FeedScreen(
                         )
                         StatusPill(
                             text = if (state.config.speedLimitKbps == 0) "∞ SPEED" else "${state.config.speedLimitKbps} KB/s CAP",
-                            accent = HyperCyan,
+                            accent = glowAccent,
                         )
                     }
 
@@ -160,7 +176,7 @@ fun FeedScreen(
                         Text(
                             text = "ZERO-SERVER MESH",
                             style = MaterialTheme.typography.labelMedium,
-                            color = HyperCyan,
+                            color = glowAccent,
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -185,10 +201,11 @@ fun FeedScreen(
                             }
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = HyperCyan.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, HyperCyan.copy(alpha = 0.45f)),
+                                color = glowAccent.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, glowAccent.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .clickable {
+                                        SonicSoundEngine.playDigitalClick()
                                         clipboard.setText(AnnotatedString(state.hotspotUrl))
                                         onCopyUrl(state.hotspotUrl)
                                     }
@@ -202,13 +219,13 @@ fun FeedScreen(
                                     Icon(
                                         Icons.Default.ContentCopy,
                                         contentDescription = stringResource(R.string.cd_copy_url),
-                                        tint = HyperCyan,
+                                        tint = glowAccent,
                                         modifier = Modifier.size(16.dp),
                                     )
                                     Text(
                                         "URL",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = HyperCyan,
+                                        color = glowAccent,
                                     )
                                 }
                             }
@@ -255,7 +272,10 @@ fun FeedScreen(
                     val selected = f == state.filter
                     FilterChip(
                         selected = selected,
-                        onClick = { onFilterSelected(f) },
+                        onClick = {
+                            SonicSoundEngine.playDigitalClick()
+                            onFilterSelected(f)
+                        },
                         label = {
                             Text(
                                 text = if (f == FeedFilter.QUEUED && state.queuedCount > 0) "${f.label} (${state.queuedCount})" else f.label,
@@ -263,8 +283,8 @@ fun FeedScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = HyperCyan.copy(alpha = 0.18f),
-                            selectedLabelColor = HyperCyan,
+                            selectedContainerColor = glowAccent.copy(alpha = 0.18f),
+                            selectedLabelColor = glowAccent,
                             containerColor = DeepSlateSurface,
                             labelColor = TextSecondary,
                         ),
@@ -272,7 +292,7 @@ fun FeedScreen(
                             enabled = true,
                             selected = selected,
                             borderColor = HairlineBorder,
-                            selectedBorderColor = HyperCyan.copy(alpha = 0.65f),
+                            selectedBorderColor = glowAccent.copy(alpha = 0.65f),
                         ),
                         modifier = Modifier.testTag("filter_${f.name.lowercase()}"),
                     )
@@ -280,7 +300,7 @@ fun FeedScreen(
             }
         }
 
-        // Posts
+        // Staggered Supersonic Posts
         val posts = state.filteredPosts
         if (posts.isEmpty()) {
             item(key = "empty") {
@@ -295,7 +315,7 @@ fun FeedScreen(
                         Icon(
                             Icons.Default.Hub,
                             contentDescription = null,
-                            tint = HyperCyan,
+                            tint = glowAccent,
                             modifier = Modifier.size(42.dp),
                         )
                         Text(
@@ -312,14 +332,28 @@ fun FeedScreen(
                 }
             }
         } else {
-            items(posts, key = { it.cid }) { post ->
-                PostMeshCard(
-                    post = post,
-                    onLike = { onLike(post) },
-                    onDelete = { onDelete(post) },
-                    onPlayVideo = { onPlayVideo(post) },
-                    onShare = { onSharePost(post) },
-                )
+            itemsIndexed(posts, key = { _, post -> post.cid }) { index, post ->
+                var visible by remember(post.cid) { mutableStateOf(state.config.reduceAnimations) }
+                LaunchedEffect(post.cid) {
+                    if (!state.config.reduceAnimations) {
+                        delay((index.coerceAtMost(5) * 45L))
+                        visible = true
+                    }
+                }
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                        slideInVertically(spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow)) { it / 4 },
+                ) {
+                    PostMeshCard(
+                        post = post,
+                        selfConfig = state.config,
+                        onLike = { onLike(post) },
+                        onDelete = { onDelete(post) },
+                        onPlayVideo = { onPlayVideo(post) },
+                        onShare = { onSharePost(post) },
+                    )
+                }
             }
         }
     }
@@ -328,11 +362,13 @@ fun FeedScreen(
 @Composable
 private fun PostMeshCard(
     post: PostEntity,
+    selfConfig: NodeConfig,
     onLike: () -> Unit,
     onDelete: () -> Unit,
     onPlayVideo: () -> Unit,
     onShare: () -> Unit,
 ) {
+    var burstKey by remember { mutableIntStateOf(0) }
     val statusColor = when (post.syncStatus) {
         SyncStatus.RELAY_SYNCED.name -> UltravioletRelay
         SyncStatus.MESH_SHARED.name -> PulseMint
@@ -351,31 +387,37 @@ private fun PostMeshCard(
     }
     val timeStr = SimpleDateFormat("HH:mm • dd MMM", Locale.getDefault()).format(Date(post.createdAt))
 
-    SonicCard(
-        borderColor = if (post.syncStatus == SyncStatus.SYNCING.name) HyperCyan else HairlineBorder,
-        modifier = Modifier.testTag("post_card_${post.cid.take(8)}"),
-    ) {
-        // Author Header
+    val displayAuthor = if (post.isSelf) selfConfig.displayName else post.authorName
+    val displayHandle = if (post.isSelf) selfConfig.fullFederatedHandle else post.authorHandle
+
+    val cardContent: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
+        // Author Header with live CyberAvatar
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_node_avatar),
-                contentDescription = stringResource(R.string.cd_node_avatar),
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape),
-                contentScale = ContentScale.Crop,
-            )
+            if (post.isSelf) {
+                CyberAvatar(
+                    preset = selfConfig.avatarPreset,
+                    localPhotoPath = selfConfig.avatarLocalPath,
+                    glowColorHex = selfConfig.glowColorHex,
+                    size = 42.dp,
+                )
+            } else {
+                CyberAvatar(
+                    preset = "NODE_SPHERE",
+                    glowColorHex = "#00F0FF",
+                    size = 42.dp,
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = post.authorName,
+                        text = displayAuthor,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
@@ -391,7 +433,7 @@ private fun PostMeshCard(
                     }
                 }
                 Text(
-                    text = "${post.authorHandle} • $timeStr",
+                    text = "$displayHandle • $timeStr",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
                     maxLines = 1,
@@ -446,7 +488,10 @@ private fun PostMeshCard(
                     .aspectRatio(16f / 9f)
                     .clip(RoundedCornerShape(14.dp))
                     .background(VoidObsidian)
-                    .clickable(onClick = onPlayVideo)
+                    .clickable {
+                        SonicSoundEngine.playTabWhoosh()
+                        onPlayVideo()
+                    }
                     .testTag("play_video_${post.cid.take(8)}"),
             ) {
                 if (post.thumbnailPath != null && File(post.thumbnailPath).exists()) {
@@ -504,7 +549,7 @@ private fun PostMeshCard(
             }
         }
 
-        // Throttled transfer progress bar when syncing/queued
+        // Throttled transfer progress bar when syncing
         if (post.syncStatus == SyncStatus.SYNCING.name) {
             Spacer(Modifier.height(12.dp))
             val frac = (post.bytesTransferred.toFloat() / post.sizeBytes.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
@@ -569,23 +614,32 @@ private fun PostMeshCard(
             }
         }
 
-        // Action Bar (48dp touch targets)
+        // Action Bar with Kinetic Like Burst
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = onLike,
-                    modifier = Modifier.testTag("like_button_${post.cid.take(8)}"),
-                ) {
-                    Icon(
-                        imageVector = if (post.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = stringResource(R.string.cd_like_post),
-                        tint = if (post.likedByMe) PlasmaCoral else TextSecondary,
-                        modifier = Modifier.size(20.dp),
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    if (!selfConfig.reduceAnimations) {
+                        KineticLikeBurst(triggerKey = burstKey, color = PlasmaCoral)
+                    }
+                    IconButton(
+                        onClick = {
+                            if (!post.likedByMe) burstKey++
+                            SonicSoundEngine.playCrystallinePop()
+                            onLike()
+                        },
+                        modifier = Modifier.testTag("like_button_${post.cid.take(8)}"),
+                    ) {
+                        Icon(
+                            imageVector = if (post.likedByMe) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = stringResource(R.string.cd_like_post),
+                            tint = if (post.likedByMe) PlasmaCoral else TextSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Text(
                     text = "${post.likesCount}",
@@ -594,7 +648,10 @@ private fun PostMeshCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 IconButton(
-                    onClick = onShare,
+                    onClick = {
+                        SonicSoundEngine.playDigitalClick()
+                        onShare()
+                    },
                     modifier = Modifier.testTag("share_button_${post.cid.take(8)}"),
                 ) {
                     Icon(
@@ -607,7 +664,10 @@ private fun PostMeshCard(
             }
             if (post.isSelf) {
                 IconButton(
-                    onClick = onDelete,
+                    onClick = {
+                        SonicSoundEngine.playDigitalClick()
+                        onDelete()
+                    },
                     modifier = Modifier.testTag("delete_button_${post.cid.take(8)}"),
                 ) {
                     Icon(
@@ -628,5 +688,20 @@ private fun PostMeshCard(
                 }
             }
         }
+    }
+
+    if (post.syncStatus == SyncStatus.SYNCING.name || post.bundledDrawable == "img_mesh_hero") {
+        ScanlineGlowCard(
+            accentColor = if (post.syncStatus == SyncStatus.SYNCING.name) HyperCyan else parseHexColor(selfConfig.glowColorHex),
+            reduceAnimations = selfConfig.reduceAnimations,
+            modifier = Modifier.testTag("post_card_${post.cid.take(8)}"),
+            content = cardContent,
+        )
+    } else {
+        SonicCard(
+            borderColor = HairlineBorder,
+            modifier = Modifier.testTag("post_card_${post.cid.take(8)}"),
+            content = cardContent,
+        )
     }
 }

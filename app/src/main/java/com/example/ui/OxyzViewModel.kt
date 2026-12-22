@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.SonicSoundEngine
 import com.example.crypto.CryptoEngine
 import com.example.data.MediaKind
 import com.example.data.NodeConfig
@@ -40,6 +41,7 @@ enum class FeedFilter(val label: String) {
 
 data class OxyzUiState(
     val config: NodeConfig = NodeConfig(),
+    val configLoaded: Boolean = false,
     val posts: List<PostEntity> = emptyList(),
     val peers: List<PeerEntity> = emptyList(),
     val logs: List<TransferLogEntity> = emptyList(),
@@ -142,8 +144,10 @@ class OxyzViewModel(application: Application) : AndroidViewModel(application) {
         _relayTestResult,
         _relayTesting,
     ) { core, status, filter, relayResult, relayTesting ->
+        SonicSoundEngine.enabled = core.config.soundFxEnabled
         OxyzUiState(
             config = core.config,
+            configLoaded = core.config.nodeId.isNotBlank(),
             posts = core.posts,
             peers = core.peers,
             logs = core.logs,
@@ -171,6 +175,7 @@ class OxyzViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.createPost(caption, mediaUri, mediaKind)
                 .onSuccess {
+                    SonicSoundEngine.playPublishChime()
                     _toast.tryEmit("Encrypted & queued in local mesh")
                 }
                 .onFailure { err ->
@@ -255,6 +260,50 @@ class OxyzViewModel(application: Application) : AndroidViewModel(application) {
             repository.preferences.updateIdentity(displayName, handle)
             repository.logEvent("CRYPTO", "Node identity updated", "$displayName ($handle)")
             _toast.tryEmit("Identity saved")
+        }
+    }
+
+    fun saveFullProfile(
+        displayName: String,
+        username: String,
+        instanceTag: String,
+        bio: String,
+        avatarPreset: String,
+        avatarLocalPath: String,
+        glowColorHex: String,
+    ) {
+        viewModelScope.launch {
+            repository.preferences.saveFullProfile(
+                displayName = displayName,
+                username = username,
+                instanceTag = instanceTag,
+                bio = bio,
+                avatarPreset = avatarPreset,
+                avatarLocalPath = avatarLocalPath,
+                glowColorHex = glowColorHex,
+            )
+            repository.logEvent("CRYPTO", "Holographic profile updated", "@$username@$instanceTag")
+            _toast.tryEmit("Profile saved & synced across node")
+        }
+    }
+
+    fun completeOnboarding() {
+        viewModelScope.launch {
+            repository.preferences.setOnboardingCompleted(true)
+        }
+    }
+
+    fun toggleSoundFx(enabled: Boolean) {
+        SonicSoundEngine.enabled = enabled
+        viewModelScope.launch {
+            repository.preferences.updateSoundFxEnabled(enabled)
+            if (enabled) SonicSoundEngine.playCrystallinePop()
+        }
+    }
+
+    fun toggleReduceAnimations(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.updateReduceAnimations(enabled)
         }
     }
 

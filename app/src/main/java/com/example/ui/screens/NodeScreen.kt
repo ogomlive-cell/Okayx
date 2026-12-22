@@ -16,18 +16,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,10 +39,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,10 +61,14 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.audio.SonicSoundEngine
 import com.example.crypto.CryptoEngine
 import com.example.ui.OxyzUiState
+import com.example.ui.components.CyberAvatar
+import com.example.ui.components.ScanlineGlowCard
 import com.example.ui.components.SonicCard
 import com.example.ui.components.StatusPill
+import com.example.ui.components.parseHexColor
 import com.example.ui.theme.DeepSlateSurface
 import com.example.ui.theme.ElevatedCard
 import com.example.ui.theme.HairlineBorder
@@ -78,7 +85,10 @@ import com.example.ui.theme.VoidObsidian
 @Composable
 fun NodeScreen(
     state: OxyzUiState,
-    onSaveIdentity: (String, String) -> Unit,
+    onEditProfile: () -> Unit,
+    onReplayIntro: () -> Unit,
+    onToggleSoundFx: (Boolean) -> Unit,
+    onToggleReduceAnimations: (Boolean) -> Unit,
     onSaveRelayUrl: (String) -> Unit,
     onTestRelay: (String) -> Unit,
     onRotateKey: () -> Unit,
@@ -89,16 +99,10 @@ fun NodeScreen(
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val glowColor = parseHexColor(state.config.glowColorHex)
 
-    var nameInput by remember(state.config.displayName) { mutableStateOf(state.config.displayName) }
-    var handleInput by remember(state.config.handle) { mutableStateOf(state.config.handle) }
     var relayInput by remember(state.config.relayUrl) { mutableStateOf(state.config.relayUrl) }
     var showImportKeyDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(state.config.displayName, state.config.handle) {
-        if (nameInput.isBlank()) nameInput = state.config.displayName
-        if (handleInput.isBlank()) handleInput = state.config.handle
-    }
 
     LazyColumn(
         modifier = modifier
@@ -107,94 +111,167 @@ fun NodeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Crypto Hero Identity Banner
+        // Upgraded Holographic Profile Hero Banner
         item(key = "identity_banner") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(ElevatedCard),
+            ScanlineGlowCard(
+                accentColor = glowColor,
+                reduceAnimations = state.config.reduceAnimations,
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_crypto_banner),
-                    contentDescription = stringResource(R.string.cd_crypto_banner),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(VoidObsidian.copy(alpha = 0.88f), VoidObsidian.copy(alpha = 0.45f))
-                            )
-                        )
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(ElevatedCard),
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.img_node_avatar),
-                        contentDescription = stringResource(R.string.cd_node_avatar),
+                        painter = painterResource(id = R.drawable.img_crypto_banner),
+                        contentDescription = stringResource(R.string.cd_crypto_banner),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(68.dp)
-                            .clip(CircleShape),
+                            .fillMaxWidth()
+                            .height(126.dp),
                     )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(state.config.displayName, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(state.config.handle, style = MaterialTheme.typography.labelMedium, color = HyperCyan)
-                        StatusPill(
-                            text = "FP ${state.config.fingerprint.take(12)}",
-                            accent = PulseMint,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(VoidObsidian.copy(alpha = 0.90f), VoidObsidian.copy(alpha = 0.42f))
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(126.dp)
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        CyberAvatar(
+                            preset = state.config.avatarPreset,
+                            localPhotoPath = state.config.avatarLocalPath,
+                            glowColorHex = state.config.glowColorHex,
+                            size = 76.dp,
                         )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                state.config.displayName,
+                                style = MaterialTheme.typography.headlineMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                state.config.fullFederatedHandle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = glowColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                state.config.bio,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = {
+                            SonicSoundEngine.playTabWhoosh()
+                            onEditProfile()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("customize_profile_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = glowColor, contentColor = OnBrightAccent),
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Customize ID")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            SonicSoundEngine.playTabWhoosh()
+                            onReplayIntro()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("replay_intro_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, glowColor.copy(alpha = 0.55f)),
+                    ) {
+                        Icon(Icons.Default.PlayCircleOutline, contentDescription = null, tint = glowColor, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Replay Intro", color = glowColor)
                     }
                 }
             }
         }
 
-        // Editable Node Profile Card
-        item(key = "profile_edit") {
+        // Experience & Accessibility Card (Sound FX + Reduce Animations)
+        item(key = "experience_card") {
             SonicCard {
-                Text("Self-Hosted Node Identity", style = MaterialTheme.typography.titleLarge)
+                Text("Motion & Audio FX", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = { nameInput = it },
-                    label = { Text("Display Name") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("node_name_input"),
-                )
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = handleInput,
-                    onValueChange = { handleInput = it },
-                    label = { Text("Mesh Handle") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("node_handle_input"),
-                )
-                Spacer(Modifier.height(12.dp))
-                Button(
-                    onClick = { onSaveIdentity(nameInput, handleInput) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("save_identity_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = HyperCyan, contentColor = OnBrightAccent),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Save Identity")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.VolumeUp, contentDescription = null, tint = HyperCyan)
+                        Column {
+                            Text("Procedural Sci-Fi Sound FX", style = MaterialTheme.typography.titleMedium)
+                            Text("Synthesized ticks, chimes & boot swell", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        }
+                    }
+                    Switch(
+                        checked = state.config.soundFxEnabled,
+                        onCheckedChange = onToggleSoundFx,
+                        colors = SwitchDefaults.colors(checkedThumbColor = OnBrightAccent, checkedTrackColor = HyperCyan),
+                        modifier = Modifier.testTag("settings_sound_fx_switch"),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Animation, contentDescription = null, tint = PulseMint)
+                        Column {
+                            Text("Reduce Animations", style = MaterialTheme.typography.titleMedium)
+                            Text("Disable particle drift, bursts & scanlines", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        }
+                    }
+                    Switch(
+                        checked = state.config.reduceAnimations,
+                        onCheckedChange = onToggleReduceAnimations,
+                        colors = SwitchDefaults.colors(checkedThumbColor = OnBrightAccent, checkedTrackColor = PulseMint),
+                        modifier = Modifier.testTag("reduce_animations_switch"),
+                    )
                 }
             }
         }
@@ -241,6 +318,7 @@ fun NodeScreen(
                     )
                     IconButton(
                         onClick = {
+                            SonicSoundEngine.playDigitalClick()
                             clipboard.setText(AnnotatedString(state.config.channelKeyBase64))
                             onNotify("E2EE channel key copied")
                         },
@@ -259,7 +337,10 @@ fun NodeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     OutlinedButton(
-                        onClick = { showImportKeyDialog = true },
+                        onClick = {
+                            SonicSoundEngine.playDigitalClick()
+                            showImportKeyDialog = true
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -272,7 +353,10 @@ fun NodeScreen(
                         Text("Pair Key", color = PulseMint)
                     }
                     OutlinedButton(
-                        onClick = onRotateKey,
+                        onClick = {
+                            SonicSoundEngine.playPowerUpChord()
+                            onRotateKey()
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -326,7 +410,10 @@ fun NodeScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Button(
-                        onClick = { onSaveRelayUrl(relayInput) },
+                        onClick = {
+                            SonicSoundEngine.playCrystallinePop()
+                            onSaveRelayUrl(relayInput)
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -339,7 +426,10 @@ fun NodeScreen(
                         Text("Save")
                     }
                     OutlinedButton(
-                        onClick = { onTestRelay(relayInput) },
+                        onClick = {
+                            SonicSoundEngine.playDigitalClick()
+                            onTestRelay(relayInput)
+                        },
                         enabled = !state.relayTesting,
                         modifier = Modifier
                             .weight(1f)
@@ -377,7 +467,10 @@ fun NodeScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 OutlinedButton(
-                    onClick = onExportSnapshot,
+                    onClick = {
+                        SonicSoundEngine.playCrystallinePop()
+                        onExportSnapshot()
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -420,6 +513,7 @@ fun NodeScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        SonicSoundEngine.playPowerUpChord()
                         onImportKey(keyDraft)
                         showImportKeyDialog = false
                     },
